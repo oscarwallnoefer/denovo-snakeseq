@@ -42,7 +42,7 @@ The pipeline was developed with **Snakemake 9.3.3**.
 ## Getting started
 
 ```bash
-git clone https://github.com/<your-username>/denovo-snakeseq.git my_project
+git clone https://github.com/oscarwallnoefer/denovo-snakeseq.git
 cd my_project
 mkdir 00_rawreads
 # copy or link your reads into 00_rawreads/, then edit config/config.yaml
