@@ -1,0 +1,7 @@
+# config file for smk 
+# edit with path
+
+raw_dir: "00_rawreads"
+kraken2_db: "/path/to/Kraken2_db/" # edit with your path
+sortmerna_db: "/path/to/sortmerna_dbs/smr_v4.3_default_db.fasta" # edit with your path
+strandedness: "RF" # use "RF", "FR", or "unstranded"
