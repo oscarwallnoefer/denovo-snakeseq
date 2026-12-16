@@ -1,0 +1,207 @@
+### SnakeMake pipeline ###
+
+# 1. quality check of reads - FastQC
+#       generate report with MultiQC
+# 2. trimming adapters and low-quality reads - Fastp
+#       generate report with MultiQC
+# 3. remove contaminants (see groups in the rule) - Kraken2
+#       generate report with MultiQC
+# 4. remove rRNA reads - SortMeRNA
+# 5. transcriptome assembly - Trinity
+
+# Note: Snakemake reruns a rule for all samples, together with every downstream rule,
+# whenever its shell command, params (including values taken from config.yaml),
+# conda environment or input files change. Check with a dry run (snakemake -n) first.
+
+configfile: "config/config.yaml"
+
+RAW_DIR = config["raw_dir"]
+
+FASTQ_BASENAMES, = glob_wildcards(f"{RAW_DIR}/{{file}}.fastq.gz")
+SAMPLES, = glob_wildcards(f"{RAW_DIR}/{{sample}}_1.fastq.gz")
+TRIMMED_BASENAMES = expand("{sample}_{read}", sample=SAMPLES, read=[1, 2])
+CLEAN_BASENAMES = expand("{sample}_{read}_clean", sample=SAMPLES, read=[1, 2])
+
+rule all:
+    input:
+        "01_qc/multiqc/multiqc_report.html",
+        "03_qc_trimmed/multiqc/multiqc_report.html",
+        expand("04_kraken2/{sample}_1_clean.fastq.gz", sample=SAMPLES),
+        expand("04_kraken2/{sample}_2_clean.fastq.gz", sample=SAMPLES),
+        expand("04_kraken2/{sample}_kraken2_report.txt", sample=SAMPLES),
+        "05_qc_decontam/multiqc/multiqc_report.html",
+        expand("07_sortmerna/{sample}_1_norRNA.fastq.gz", sample=SAMPLES),
+        expand("07_sortmerna/{sample}_2_norRNA.fastq.gz", sample=SAMPLES),
+        expand("08_trinity/{sample}_trinity.Trinity.fasta", sample=SAMPLES),
+        expand("08_trinity/{sample}_trinity.Trinity.fasta.gene_trans_map", sample=SAMPLES)
+
+### FastQC - raw reads
+rule fastqc:
+    input:
+        f"{RAW_DIR}/{{file}}.fastq.gz"
+    output:
+        html="01_qc/fastqc/{file}_fastqc.html",
+        zip="01_qc/fastqc/{file}_fastqc.zip"
+    log:
+        "logs/fastqc/{file}.log"
+    conda:
+        "envs/fastqc.yaml"
+    shell:
+        "fastqc {input} -o 01_qc/fastqc/ &> {log}"
+
+### MultiQC - generate report post FastQC
+rule multiqc:
+    input:
+        expand("01_qc/fastqc/{file}_fastqc.zip", file=FASTQ_BASENAMES)
+    output:
+        "01_qc/multiqc/multiqc_report.html"
+    log:
+        "logs/multiqc.log"
+    conda:
+        "envs/multiqc.yaml"
+    shell:
+        "multiqc 01_qc/fastqc/ -o 01_qc/multiqc/ -f &> {log}"
+
+### Fastp - trimming
+rule fastp:
+    input:
+        r1=f"{RAW_DIR}/{{sample}}_1.fastq.gz",
+        r2=f"{RAW_DIR}/{{sample}}_2.fastq.gz"
+    output:
+        r1="02_trimmed/{sample}_1_paired.fastq.gz",
+        r2="02_trimmed/{sample}_2_paired.fastq.gz",
+        html="02_trimmed/reports/{sample}_fastp.html",
+        json="02_trimmed/reports/{sample}_fastp.json"
+    log:
+        "logs/fastp/{sample}.log"
+    conda:
+        "envs/fastp.yaml"
+    threads: 8
+    shell:
+        "fastp -i {input.r1} -I {input.r2} -o {output.r1} -O {output.r2} --detect_adapter_for_pe --cut_tail --cut_mean_quality 20 --length_required 36 --html {output.html} --json {output.json} --thread {threads} &> {log}"
+
+### FastQC - post trimming
+rule fastqc_trimmed:
+    input:
+        "02_trimmed/{file}_paired.fastq.gz"
+    output:
+        html="03_qc_trimmed/fastqc/{file}_paired_fastqc.html",
+        zip="03_qc_trimmed/fastqc/{file}_paired_fastqc.zip"
+    log:
+        "logs/fastqc_trimmed/{file}.log"
+    conda:
+        "envs/fastqc.yaml"
+    shell:
+        "fastqc {input} -o 03_qc_trimmed/fastqc/ &> {log}"
+
+### MultiQC - generate report post FastQC on trimmed reads
+rule multiqc_trimmed:
+    input:
+        expand("03_qc_trimmed/fastqc/{file}_paired_fastqc.zip", file=TRIMMED_BASENAMES),
+        expand("02_trimmed/reports/{sample}_fastp.json", sample=SAMPLES)
+    output:
+        "03_qc_trimmed/multiqc/multiqc_report.html"
+    log:
+        "logs/multiqc_trimmed.log"
+    conda:
+        "envs/multiqc.yaml"
+    shell:
+        "multiqc 03_qc_trimmed/fastqc/ 02_trimmed/reports/ -o 03_qc_trimmed/multiqc/ -f &> {log}"
+
+### Kraken2 - detect and remove contaminants from trimmed reads
+### contaminats: archaea, bacteria, human, plasmid, UniVec_Core, viral, protozoa, fungia and plants 
+rule kraken2:
+    input:
+        r1="02_trimmed/{sample}_1_paired.fastq.gz",
+        r2="02_trimmed/{sample}_2_paired.fastq.gz"
+    output:
+        clean_r1="04_kraken2/{sample}_1_clean.fastq.gz",
+        clean_r2="04_kraken2/{sample}_2_clean.fastq.gz",
+        contam_r1="04_kraken2/{sample}_1_contaminated.fastq.gz",
+        contam_r2="04_kraken2/{sample}_2_contaminated.fastq.gz",
+        report="04_kraken2/{sample}_kraken2_report.txt"
+    params:
+        db=config["kraken2_db"],
+        unclass="04_kraken2/{sample}#_clean.fastq",
+        classif="04_kraken2/{sample}#_contaminated.fastq"
+    conda:
+        "envs/kraken2.yaml"
+    threads: 32
+    resources:
+        mem_mb=250000
+    log:
+        "logs/kraken2/{sample}.log"
+    shell:
+        "kraken2 --db {params.db} --paired --threads {threads} --unclassified-out {params.unclass} --classified-out {params.classif} --output /dev/null --report {output.report} --gzip-compressed {input.r1} {input.r2} &> {log} && gzip 04_kraken2/{wildcards.sample}_1_clean.fastq 04_kraken2/{wildcards.sample}_2_clean.fastq 04_kraken2/{wildcards.sample}_1_contaminated.fastq 04_kraken2/{wildcards.sample}_2_contaminated.fastq"
+
+### FastQC - post Kraken2 decontamination
+rule fastqc_decontam:
+    input:
+        "04_kraken2/{file}.fastq.gz"
+    output:
+        html="05_qc_decontam/fastqc/{file}_fastqc.html",
+        zip="05_qc_decontam/fastqc/{file}_fastqc.zip"
+    log:
+        "logs/fastqc_decontam/{file}.log"
+    conda:
+        "envs/fastqc.yaml"
+    shell:
+        "fastqc {input} -o 05_qc_decontam/fastqc/ &> {log}"
+
+### MultiQC - generate report post FastQC on decontaminated reads
+rule multiqc_decontam:
+    input:
+        expand("05_qc_decontam/fastqc/{file}_fastqc.zip", file=CLEAN_BASENAMES)
+    output:
+        "05_qc_decontam/multiqc/multiqc_report.html"
+    log:
+        "logs/multiqc_decontam.log"
+    conda:
+        "envs/multiqc.yaml"
+    shell:
+        "multiqc 05_qc_decontam/fastqc/ -o 05_qc_decontam/multiqc/ -f &> {log}"
+
+### SortMeRNA - remove rRNA from reads
+rule sortmerna:
+    input:
+        r1="04_kraken2/{sample}_1_clean.fastq.gz",
+        r2="04_kraken2/{sample}_2_clean.fastq.gz"
+    output:
+        r1="07_sortmerna/{sample}_1_norRNA.fastq.gz",
+        r2="07_sortmerna/{sample}_2_norRNA.fastq.gz"
+    params:
+        ref=config["sortmerna_db"],
+        idx_dir="07_sortmerna/idx",
+        other_prefix="07_sortmerna/{sample}_norRNA",
+        workdir="07_sortmerna/{sample}_tmp"
+    conda:
+        "envs/sortmerna.yaml"
+    threads: 32
+    resources:
+        mem_mb=16000
+    log:
+        "logs/sortmerna/{sample}.log"
+    shell:
+        "sortmerna --ref {params.ref} --idx-dir {params.idx_dir} --reads {input.r1} --reads {input.r2} --paired_in --fastx --out2 --other {params.other_prefix} --workdir {params.workdir} --threads {threads} &> {log} && mv {params.other_prefix}_fwd.fq.gz {output.r1} && mv {params.other_prefix}_rev.fq.gz {output.r2} && rm -rf {params.workdir}"
+
+
+### Trinity - de novo transcriptome assembly
+rule trinity:
+    input:
+        r1="07_sortmerna/{sample}_1_norRNA.fastq.gz",
+        r2="07_sortmerna/{sample}_2_norRNA.fastq.gz"
+    output:
+        fasta="08_trinity/{sample}_trinity.Trinity.fasta",
+        gene_map="08_trinity/{sample}_trinity.Trinity.fasta.gene_trans_map"
+    params:
+        outdir="08_trinity/{sample}_trinity",
+        strand="" if config["strandedness"] == "unstranded" else f"--SS_lib_type {config['strandedness']}"
+    conda:
+        "envs/trinity.yaml"
+    threads: 24
+    resources:
+        mem_mb=250000
+    log:
+        "logs/trinity/{sample}.log"
+    shell:
+        "Trinity --seqType fq --max_memory 250G --left {input.r1} --right {input.r2} --CPU {threads} {params.strand} --output {params.outdir} &> {log}"
