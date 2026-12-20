@@ -28,12 +28,19 @@ Reads are cleaned step by step, and a quality report is produced at every stop.
 ### 1. Get the pipeline
 
 ```bash
-git clone https://github.com/oscarwallnoefer/denovo-snakeseq.git 
-cd denovo-snakeseq
+git clone https://github.com/oscarwallnoefer/denovo-snakeseq.git my_project
+cd my_project
 ```
 
 ### 2. Put your reads in `00_rawreads/`
 
+```bash
+mkdir 00_rawreads
+mv *fastq.gz 00_rawreads/
+```
+
+>![NOTE]
+> Reads must be paired-end and named `<sample>_1.fastq.gz` / `<sample>_2.fastq.gz`. Samples are detected automatically. To use another folder, change `raw_dir` in the config. Folder structure:
 ```
 my_project/
 ├── 00_rawreads/
@@ -43,8 +50,6 @@ my_project/
 ├── config/config.yaml
 └── workflow/
 ```
-
-Reads must be paired-end and named `<sample>_1.fastq.gz` / `<sample>_2.fastq.gz`. Samples are detected automatically. To use another folder, change `raw_dir` in the config.
 
 ### 3. Edit `config/config.yaml`
 
@@ -84,10 +89,8 @@ my_project/
 ## Good to know
 
 > [!WARNING]
-> **Strandedness matters.** It sets Trinity's `--SS_lib_type`. A wrong value raises no error but gives a worse assembly, so check it for every new dataset. All samples in one project must share the same library type.
-
-> [!WARNING]
-> **Adding samples.** Drop new reads into `00_rawreads/` and relaunch: only the new samples are processed. **However**, changing a rule, its parameters, a config value it uses, or a conda environment makes Snakemake rerun that step and everything downstream. Always check the dry run first.
+> - **Strandedness matters.** It sets Trinity's `--SS_lib_type`. A wrong value raises no error but gives a worse assembly, so check it for every new dataset. All samples in one project must share the same library type.
+> - **Reruns.** Adding new reads to `00_rawreads/` processes only the new samples. However, changing a rule, its parameters, a config value it uses, or a conda environment makes Snakemake rerun that step and everything downstream. Always check the dry run first.
 
 ## Requirements
 
