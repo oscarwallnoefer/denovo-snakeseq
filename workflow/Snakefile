@@ -30,10 +30,10 @@ rule all:
         expand("04_kraken2/{sample}_2_clean.fastq.gz", sample=SAMPLES),
         expand("04_kraken2/{sample}_kraken2_report.txt", sample=SAMPLES),
         "05_qc_decontam/multiqc/multiqc_report.html",
-        expand("07_sortmerna/{sample}_1_norRNA.fastq.gz", sample=SAMPLES),
-        expand("07_sortmerna/{sample}_2_norRNA.fastq.gz", sample=SAMPLES),
-        expand("08_trinity/{sample}_trinity.Trinity.fasta", sample=SAMPLES),
-        expand("08_trinity/{sample}_trinity.Trinity.fasta.gene_trans_map", sample=SAMPLES)
+        expand("06_sortmerna/{sample}_1_norRNA.fastq.gz", sample=SAMPLES),
+        expand("06_sortmerna/{sample}_2_norRNA.fastq.gz", sample=SAMPLES),
+        expand("07_trinity/{sample}_trinity.Trinity.fasta", sample=SAMPLES),
+        expand("07_trinity/{sample}_trinity.Trinity.fasta.gene_trans_map", sample=SAMPLES)
 
 ### FastQC - raw reads
 rule fastqc:
@@ -167,13 +167,13 @@ rule sortmerna:
         r1="04_kraken2/{sample}_1_clean.fastq.gz",
         r2="04_kraken2/{sample}_2_clean.fastq.gz"
     output:
-        r1="07_sortmerna/{sample}_1_norRNA.fastq.gz",
-        r2="07_sortmerna/{sample}_2_norRNA.fastq.gz"
+        r1="06_sortmerna/{sample}_1_norRNA.fastq.gz",
+        r2="06_sortmerna/{sample}_2_norRNA.fastq.gz"
     params:
         ref=config["sortmerna_db"],
-        idx_dir="07_sortmerna/idx",
-        other_prefix="07_sortmerna/{sample}_norRNA",
-        workdir="07_sortmerna/{sample}_tmp"
+        idx_dir="06_sortmerna/idx",
+        other_prefix="06_sortmerna/{sample}_norRNA",
+        workdir="06_sortmerna/{sample}_tmp"
     conda:
         "envs/sortmerna.yaml"
     threads: 32
@@ -188,13 +188,13 @@ rule sortmerna:
 ### Trinity - de novo transcriptome assembly
 rule trinity:
     input:
-        r1="07_sortmerna/{sample}_1_norRNA.fastq.gz",
-        r2="07_sortmerna/{sample}_2_norRNA.fastq.gz"
+        r1="06_sortmerna/{sample}_1_norRNA.fastq.gz",
+        r2="06_sortmerna/{sample}_2_norRNA.fastq.gz"
     output:
-        fasta="08_trinity/{sample}_trinity.Trinity.fasta",
-        gene_map="08_trinity/{sample}_trinity.Trinity.fasta.gene_trans_map"
+        fasta="07_trinity/{sample}_trinity.Trinity.fasta",
+        gene_map="07_trinity/{sample}_trinity.Trinity.fasta.gene_trans_map"
     params:
-        outdir="08_trinity/{sample}_trinity",
+        outdir="07_trinity/{sample}_trinity",
         strand="" if config["strandedness"] == "unstranded" else f"--SS_lib_type {config['strandedness']}"
     conda:
         "envs/trinity.yaml"
