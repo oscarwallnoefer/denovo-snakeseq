@@ -39,7 +39,7 @@ mkdir 00_rawreads
 mv *fastq.gz 00_rawreads/
 ```
 
->![NOTE]
+> ![NOTE]
 > Reads must be paired-end and named `<sample>_1.fastq.gz` / `<sample>_2.fastq.gz`. Samples are detected automatically. To use another folder, change `raw_dir` in the config. Folder structure:
 
 ```
