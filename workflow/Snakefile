@@ -1,10 +1,10 @@
-### SnakeMake pipeline ###
+### Snakemake pipeline ###
 
 # 1. quality check of reads - FastQC
 #       generate report with MultiQC
 # 2. trimming adapters and low-quality reads - Fastp
 #       generate report with MultiQC
-# 3. remove contaminants (see groups in the rule) - Kraken2
+# 3. remove contaminants (groups depend on the Kraken2 database) - Kraken2
 #       generate report with MultiQC
 # 4. remove rRNA reads - SortMeRNA
 # 5. transcriptome assembly - Trinity
@@ -17,8 +17,8 @@ configfile: "config/config.yaml"
 
 RAW_DIR = config["raw_dir"]
 
-FASTQ_BASENAMES, = glob_wildcards(f"{RAW_DIR}/{{file}}.fastq.gz")
-SAMPLES, = glob_wildcards(f"{RAW_DIR}/{{sample}}_1.fastq.gz")
+SAMPLES, = glob_wildcards(f"{RAW_DIR}/{{sample,[^/]+}}_1.fastq.gz")
+FASTQ_BASENAMES = expand("{sample}_{read}", sample=SAMPLES, read=[1, 2])
 TRIMMED_BASENAMES = expand("{sample}_{read}", sample=SAMPLES, read=[1, 2])
 CLEAN_BASENAMES = expand("{sample}_{read}_clean", sample=SAMPLES, read=[1, 2])
 
@@ -109,7 +109,7 @@ rule multiqc_trimmed:
         "multiqc 03_qc_trimmed/fastqc/ 02_trimmed/reports/ -o 03_qc_trimmed/multiqc/ -f &> {log}"
 
 ### Kraken2 - detect and remove contaminants from trimmed reads
-### contaminats: archaea, bacteria, human, plasmid, UniVec_Core, viral, protozoa, fungia and plants 
+### contaminants depend on the Kraken2 database (e.g. archaea, bacteria, human, plasmid, UniVec_Core, viral, protozoa, fungi, plants)
 rule kraken2:
     input:
         r1="02_trimmed/{sample}_1_paired.fastq.gz",
@@ -171,7 +171,7 @@ rule sortmerna:
         r2="06_sortmerna/{sample}_2_norRNA.fastq.gz"
     params:
         ref=config["sortmerna_db"],
-        idx_dir="06_sortmerna/idx",
+        idx_dir="06_sortmerna/{sample}_tmp/idx",
         other_prefix="06_sortmerna/{sample}_norRNA",
         workdir="06_sortmerna/{sample}_tmp"
     conda:
@@ -186,6 +186,7 @@ rule sortmerna:
 
 
 ### Trinity - de novo transcriptome assembly
+### if you change mem_mb, change --max_memory accordingly
 rule trinity:
     input:
         r1="06_sortmerna/{sample}_1_norRNA.fastq.gz",
