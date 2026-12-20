@@ -32,7 +32,7 @@ git clone https://github.com/oscarwallnoefer/denovo-snakeseq.git my_project
 cd my_project
 ```
 
-### 2. Put your reads in `00_rawreads/`
+### 2. Prepare input files
 
 ```bash
 mkdir 00_rawreads
@@ -52,7 +52,7 @@ my_project/
 └── workflow/
 ```
 
-### 3. Edit `config/config.yaml`
+### 3. Edit config file
 
 ```yaml
 raw_dir: "00_rawreads"
