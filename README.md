@@ -1,25 +1,99 @@
 # denovo-snakeseq
-Snakemake workflow for de novo transcriptome assembly
 
-denovo-snakeseq takes paired-end RNA-seq reads from raw FASTQ files to a *de novo* transcriptome assembly for each sample. Before assembly, reads are trimmed, screened for contaminants, and depleted of rRNA, with a quality-control report after every cleaning step. The pipeline stops at the assembly. 
+A Snakemake pipeline that turns raw paired-end RNA-seq reads into a **de novo transcriptome assembly** for each sample.
+Reads are cleaned step by step, and a quality report is produced at every stop.
 
-## Workflow
+## The line
 
-| Step | Tool | Output folder |
-|---|---|---|
-| 1. Quality check of raw reads | FastQC + MultiQC | `01_qc/` |
-| 2. Adapter and quality trimming | fastp | `02_trimmed/` |
-| 3. Quality check after trimming | FastQC + MultiQC | `03_qc_trimmed/` |
-| 4. Removal of contaminants | Kraken2 | `04_kraken2/` |
-| 5. Quality check after decontamination | FastQC + MultiQC | `05_qc_decontam/` |
-| 6. Removal of rRNA reads | SortMeRNA | `07_sortmerna/` |
-| 7. *De novo* assembly | Trinity | `08_trinity/` |
+```
+  raw reads
+      │
+      ●  FastQC + MultiQC   quality check
+      │
+      ●  fastp              trimming
+      ●  FastQC + MultiQC   quality check
+      │
+      ●  Kraken2            contaminant removal
+      ●  FastQC + MultiQC   quality check
+      │
+      ●  SortMeRNA          rRNA removal
+      │
+      ●  Trinity            de novo assembly
+      │
+  transcriptome
+```
 
-Logs are written to `logs/<rule>/`.
+## Quick start
 
-### Software versions
+### 1. Get the pipeline
 
-Each step runs in its own conda environment (`workflow/envs/`), created automatically by Snakemake:
+```bash
+git clone https://github.com/oscarwallnoefer/denovo-snakeseq.git 
+cd denovo-snakeseq
+```
+
+### 2. Put your reads in `00_rawreads/`
+
+```
+my_project/
+├── 00_rawreads/
+│   ├── sampleA_1.fastq.gz
+│   ├── sampleA_2.fastq.gz
+│   └── ...
+├── config/config.yaml
+└── workflow/
+```
+
+Reads must be paired-end and named `<sample>_1.fastq.gz` / `<sample>_2.fastq.gz`. Samples are detected automatically. To use another folder, change `raw_dir` in the config.
+
+### 3. Edit `config/config.yaml`
+
+```yaml
+raw_dir: "00_rawreads"
+kraken2_db: "/path/to/kraken2_db/"                   # Kraken2 database folder
+sortmerna_db: "/path/to/smr_v4.3_default_db.fasta"   # SortMeRNA rRNA reference
+strandedness: "RF"                                   # "RF", "FR" or "unstranded"
+```
+
+### 4. Dry run, then run
+
+```bash
+snakemake -n -p
+snakemake --use-conda --cores 48 --resources mem_mb=550000 -k
+```
+
+The first run creates the conda environments. Run it inside `screen` or `tmux`.
+
+## Output
+
+```
+my_project/
+├── 00_rawreads/       input reads
+├── 01_qc/             FastQC + MultiQC reports on raw reads
+├── 02_trimmed/        trimmed reads + fastp reports
+├── 03_qc_trimmed/     FastQC + MultiQC reports after trimming
+├── 04_kraken2/        clean and contaminated reads + Kraken2 reports
+├── 05_qc_decontam/    FastQC + MultiQC reports after decontamination
+├── 07_sortmerna/      rRNA-depleted reads
+├── 08_trinity/        assemblies (<sample>_trinity.Trinity.fasta) + gene-to-transcript maps
+├── config/
+├── logs/              one log file per job
+└── workflow/
+```
+
+## Good to know
+
+> [!WARNING]
+> **Strandedness matters.** It sets Trinity's `--SS_lib_type`. A wrong value raises no error but gives a worse assembly, so check it for every new dataset. All samples in one project must share the same library type.
+
+> [!WARNING]
+> **Adding samples.** Drop new reads into `00_rawreads/` and relaunch: only the new samples are processed. **However**, changing a rule, its parameters, a config value it uses, or a conda environment makes Snakemake rerun that step and everything downstream. Always check the dry run first.
+
+## Requirements
+
+- Snakemake ≥ 9 (developed with 9.3.3) and conda or mamba
+- A Kraken2 database and a SortMeRNA rRNA reference
+- Kraken2 and Trinity jobs are set to 250 GB of memory each
 
 | Tool | Version |
 |---|---|
@@ -30,96 +104,27 @@ Each step runs in its own conda environment (`workflow/envs/`), created automati
 | SortMeRNA | 4.3.7 |
 | Trinity | 2.15.2 |
 
-The pipeline was developed with **Snakemake 9.3.3**.
-
-## Requirements
-
-- **Snakemake** (≥ 9) and **conda** (or **mamba**)
-- A **Kraken2 database** with the groups you want to remove (in our setup: archaea, bacteria, human, plasmid, UniVec_Core, viral, protozoa, fungi and plants)
-- A **SortMeRNA rRNA reference** in FASTA format (e.g. `smr_v4.3_default_db.fasta`, distributed with SortMeRNA)
-- Enough memory for Kraken2 and Trinity: each job is set to 250 GB
-
-## Getting started
-
-```bash
-git clone https://github.com/oscarwallnoefer/denovo-snakeseq.git
-cd my_project
-mkdir 00_rawreads
-# copy or link your reads into 00_rawreads/, then edit config/config.yaml
-```
-
-Each dataset is processed in its own copy of the pipeline:
-
-```
-my_project/
-├── 00_rawreads/ # <<< input reads
-│   ├── sampleA_1.fastq.gz
-│   ├── sampleA_2.fastq.gz
-│   ├── sampleB_1.fastq.gz
-│   └── sampleB_2.fastq.gz
-├── config/
-│   └── config.yaml
-└── workflow/
-    ├── Snakefile
-    └── envs/
-```
-
-### Input naming
-
-Reads must be **paired-end**, gzipped, and named `<sample>_1.fastq.gz` / `<sample>_2.fastq.gz`. Samples are detected automatically from the `_1` files. Keep only read files in `00_rawreads/`.
-
-## Configuration
-
-All dataset- and server-specific settings are in `config/config.yaml`:
-
-```yaml
-raw_dir: "00_rawreads"
-kraken2_db: "/path/to/kraken2_db/" # <<< folder with kraken2 database
-sortmerna_db: "/path/to/smr_v4.3_default_db.fasta" # <<< FASTA file for SortMeRNA
-strandedness: "RF" # <<< "RF", "FR" or "unstranded"
-```
-
-`strandedness` sets the Trinity `--SS_lib_type` option: `RF` for dUTP-based kits (e.g. Illumina TruSeq Stranded mRNA), `FR` for ligation-based kits, `unstranded` to omit the option. **Check it empirically for every new dataset**: a wrong value raises no error, but produces a worse assembly. All samples in one project must share the same library type.
-
-## Running the pipeline
-
-From the project folder, always start with a dry run:
-
-```bash
-snakemake -n -p
-```
-
-Check the job counts in `Job stats` and the printed commands. Then run it inside `screen`:
-
-```bash
-snakemake --use-conda --cores 48 --resources mem_mb=550000 -k
-```
-
-- `--resources mem_mb=...` declares the available memory, so that Snakemake never starts more memory-heavy jobs than the machine can hold.
-- `-k` (`--keep-going`) lets independent samples continue if a job fails.
-- With fewer cores, Snakemake scales down the threads of each job. To run two Trinity jobs in parallel on 24 cores, add `--set-threads trinity=12`.
-
-The first run creates the conda environments, which takes a few minutes.
-
-## Reruns and adding samples
-
-- Adding a new sample to `00_rawreads/` and relaunching processes **only the new sample** (plus the MultiQC reports).
-- !Snakemake reruns a step, and everything downstream of it, whenever its shell command, params, environment, or input files change. This includes config values used by the rules (database paths, `strandedness`).
-
-## Output
-
-For each sample:
-- `08_trinity/<sample>_trinity.Trinity.fasta`: the assembled transcriptome
-- `08_trinity/<sample>_trinity.Trinity.fasta.gene_trans_map`: the gene-to-transcript map
-
-Quality reports are in `01_qc/multiqc/`, `03_qc_trimmed/multiqc/` and `05_qc_decontam/multiqc/`, and Kraken2 classification reports in `04_kraken2/<sample>_kraken2_report.txt`.
-
 ## Author
 
 **Oscar Wallnoefer**, University of Bologna
 
-If you use this pipeline, please cite this repository and the tools it relies on: FastQC, MultiQC, fastp, Kraken2, SortMeRNA, Trinity and Snakemake.
+If you use this pipeline, please cite this repository and the tools it relies on.
+
+<details>
+<summary><b>References</b></summary>
+
+<br>
+
+- Andrews, S., 2010. FastQC: a quality control tool for high throughput sequence data. https://www.bioinformatics.babraham.ac.uk/projects/fastqc/
+- Chen, S., Zhou, Y., Chen, Y., Gu, J., 2018. fastp: an ultra-fast all-in-one FASTQ preprocessor. Bioinformatics 34, i884–i890. https://doi.org/10.1093/bioinformatics/bty560
+- Ewels, P., Magnusson, M., Lundin, S., Käller, M., 2016. MultiQC: summarize analysis results for multiple tools and samples in a single report. Bioinformatics 32, 3047–3048. https://doi.org/10.1093/bioinformatics/btw354
+- Grabherr, M.G., Haas, B.J., Yassour, M., Levin, J.Z., Thompson, D.A., Amit, I., Adiconis, X., Fan, L., Raychowdhury, R., Zeng, Q., Chen, Z., Mauceli, E., Hacohen, N., Gnirke, A., Rhind, N., Di Palma, F., Birren, B.W., Nusbaum, C., Lindblad-Toh, K., Friedman, N., Regev, A., 2011. Full-length transcriptome assembly from RNA-Seq data without a reference genome. Nat Biotechnol 29, 644–652. https://doi.org/10.1038/nbt.1883
+- Kopylova, E., Noé, L., Touzet, H., 2012. SortMeRNA: fast and accurate filtering of ribosomal RNAs in metatranscriptomic data. Bioinformatics 28, 3211–3217. https://doi.org/10.1093/bioinformatics/bts611
+- Mölder, F., Jablonski, K.P., Letcher, B., Hall, M.B., Tomkins-Tinch, C.H., Sochat, V., Forster, J., Lee, S., Twardziok, S.O., Kanitz, A., Wilm, A., Holtgrewe, M., Rahmann, S., Nahnsen, S., Köster, J., 2021. Sustainable data analysis with Snakemake. F1000Res 10, 33. https://doi.org/10.12688/f1000research.29032.1
+- Wood, D.E., Lu, J., Langmead, B., 2019. Improved metagenomic analysis with Kraken 2. Genome Biol 20, 257. https://doi.org/10.1186/s13059-019-1891-0
+
+</details>
 
 ## License
 
-This project is released under the [MIT License](LICENSE).
+[MIT](LICENSE)
