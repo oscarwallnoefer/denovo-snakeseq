@@ -39,10 +39,8 @@ mkdir 00_rawreads
 mv *fastq.gz 00_rawreads/
 ```
 
-
-> ![NOTE]
+> [!NOTE]
 > Reads must be paired-end and named `<sample>_1.fastq.gz` / `<sample>_2.fastq.gz`. Samples are detected automatically. To use another folder, change `raw_dir` in the config. Folder structure:
-
 
 ```
 my_project/
@@ -94,6 +92,7 @@ my_project/
 > [!WARNING]
 > - **Strandedness matters.** It sets Trinity's `--SS_lib_type`. A wrong value raises no error but gives a worse assembly, so check it for every new dataset. All samples in one project must share the same library type.
 > - **Reruns.** Adding new reads to `00_rawreads/` processes only the new samples. However, changing a rule, its parameters, a config value it uses, or a conda environment makes Snakemake rerun that step and everything downstream. Always check the dry run first.
+> - If a SortMeRNA job is interrupted, delete 06_sortmerna/<sample>_tmp/ before relaunching.
 
 ## Requirements
 
