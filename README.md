@@ -10,7 +10,7 @@ Reads are cleaned step by step, and a quality report is produced at every stop.
       │
       ●  FastQC + MultiQC   quality check
       │
-      ●  fastp              trimming
+      ●  fastp              trimmaing
       ●  FastQC + MultiQC   quality check
       │
       ●  Kraken2            contaminant removal
@@ -80,8 +80,8 @@ my_project/
 ├── 03_qc_trimmed/     FastQC + MultiQC reports after trimming
 ├── 04_kraken2/        clean and contaminated reads + Kraken2 reports
 ├── 05_qc_decontam/    FastQC + MultiQC reports after decontamination
-├── 07_sortmerna/      rRNA-depleted reads
-├── 08_trinity/        assemblies (<sample>_trinity.Trinity.fasta) + gene-to-transcript maps
+├── 06_sortmerna/      rRNA-depleted reads
+├── 07_trinity/        assemblies (<sample>_trinity.Trinity.fasta) + gene-to-transcript maps
 ├── config/
 ├── logs/              one log file per job
 └── workflow/
@@ -92,7 +92,7 @@ my_project/
 > [!WARNING]
 > - **Strandedness matters.** It sets Trinity's `--SS_lib_type`. A wrong value raises no error but gives a worse assembly, so check it for every new dataset. All samples in one project must share the same library type.
 > - **Reruns.** Adding new reads to `00_rawreads/` processes only the new samples. However, changing a rule, its parameters, a config value it uses, or a conda environment makes Snakemake rerun that step and everything downstream. Always check the dry run first.
-> - If a SortMeRNA job is interrupted, delete 06_sortmerna/<sample>_tmp/ before relaunching.
+> - **Interrupted jobs.** If a SortMeRNA job is interrupted, delete `06_sortmerna/<sample>_tmp/` before relaunching.
 
 ## Requirements
 
