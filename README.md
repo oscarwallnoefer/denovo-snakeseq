@@ -10,7 +10,7 @@ Reads are cleaned step by step, and a quality report is produced at every stop.
       │
       ●  FastQC + MultiQC   quality check
       │
-      ●  fastp              trimmaing
+      ●  fastp              trimming
       ●  FastQC + MultiQC   quality check
       │
       ●  Kraken2            contaminant removal
@@ -36,11 +36,11 @@ cd my_project
 
 ```bash
 mkdir 00_rawreads
-mv *fastq.gz 00_rawreads/
+mv /path/to/your/reads/*.fastq.gz 00_rawreads/
 ```
 
 > [!NOTE]
-> Reads must be paired-end and named `<sample>_1.fastq.gz` / `<sample>_2.fastq.gz`. Samples are detected automatically. To use another folder, change `raw_dir` in the config. Folder structure:
+> Reads must be paired-end and named `<sample>_1.fastq.gz` / `<sample>_2.fastq.gz`. Samples are detected automatically. To use another folder, change `raw_dir` in the config.
 
 ```
 my_project/
@@ -68,7 +68,7 @@ snakemake -n -p
 snakemake --use-conda --cores 48 --resources mem_mb=550000 -k
 ```
 
-The first run creates the conda environments. Run it inside `screen` or `tmux`.
+Adjust `--cores` and `mem_mb` to your machine. The first run creates the conda environments. Run it inside `screen` or `tmux`.
 
 ## Output
 
